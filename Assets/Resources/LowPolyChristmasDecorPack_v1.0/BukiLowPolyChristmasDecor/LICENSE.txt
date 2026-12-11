@@ -1,0 +1,21 @@
+LOW POLY CHRISTMAS PACKS - LICENSE
+Copyright (c) 2026 Titanyum Games. All rights reserved.
+
+By purchasing or downloading this pack you receive a non-exclusive, worldwide, perpetual license to:
+  - use the models, textures and scripts in unlimited personal and commercial projects
+    (games, apps, videos, renders, prototypes, client work);
+  - modify, recolor, combine and adapt them as you like inside those projects.
+
+You may NOT:
+  - resell, share, give away or redistribute the models, textures or source files on their own
+    or as part of another asset pack, template or library, modified or not;
+  - upload them to asset stores, model marketplaces, AI training datasets or free download sites;
+  - claim you created the original assets.
+
+Assets shipped inside a compiled game or a rendered image/video are fine - that is the point.
+
+If you bought this pack on Fab, the Fab Standard License (Fab EULA) applies and takes precedence
+over this text where they differ.
+
+The pack is provided "as is", without warranty of any kind. Titanyum Games is not liable for any
+damages arising from its use.

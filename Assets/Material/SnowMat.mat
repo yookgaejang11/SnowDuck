@@ -106,8 +106,8 @@ Material:
     - _GlossyReflections: 0
     - _Metallic: 0
     - _NoisePower: 1
-    - _NoiseScale: 72.42
-    - _NoiseStrength: 1.06
+    - _NoiseScale: 10.3
+    - _NoiseStrength: 7.1
     - _OcclusionStrength: 1
     - _Parallax: 0.005
     - _QueueControl: 0

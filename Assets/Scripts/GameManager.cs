@@ -1,40 +1,72 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.InputSystem;
 
 public enum ArrowDir
 {
-    Up,Down,Left,Right
+    Up = 273,
+    Down  = 274,
+    Right = 275,
+    Left = 276
 }
 
+
+public enum GamePhase
+{
+    GameStart,
+    GetSnow,
+    MakeCombo,
+    InputCombo,
+    MakeDuck,
+    EndGame
+}
 
 public class GameManager : MonoBehaviour
 {
     public static GameManager instance { get; set; }
 
-    float time;
-    public float moveTime = 0.2f;
+    public GamePhase phase;
 
     [Header("게임 시작 전 카운트")]
-    public int waitingTime;
+    public int waitingTime = 3;
     [Header("게임시간")]
     public float curPlayTime;
-    public int playTime = 300;
+    public int playTime = 180;
     [Header("콤보관련")]
     public int combo;
-    public int arrowCount;
-    public int duckPlusCombo = 2;
-    public int duckPlusCount = 2;
+    public int maxDirCount = 7;
+    public int duckCount;
+    public Queue<int> dirs = new Queue<int>();
 
-    public List<ArrowDir> dirs;
-
-    public GameObject DuckMaker;
     public Animator duckMakerAnim;
-
-    public Transform SnowPullPos;
 
     public GameObject SnowDuck;
     public Transform duckMovePoint;
+    public Transform duckSpawnPoint;
+    public float duckMoveSpeed = 5;
+
+    [Header("피버타임 관련")]
+    public bool isFever;
+    public float curFeverTime;
+    public int curFeverGauge;
+    public int maxFeverGauge = 20;
+    public float maxFeverTime = 8f;
+    public float feverTimeScale = 1.5f;
+
+
+    public UnityEvent<int> OnGameStarted;   //게임 시작 카운트다운
+    public event Action<int[]> OnCommandCreated;
+    public event Action<int> OnCommandHit;
+    public event Action OnWrongInput;
+    public event Action<int> OnComboChanged;
+    public event Action<int, int> OnFeverGaugeChanged;
+    public event Action<int> OnDuckMade;
+    public event Action OnFeverStart;
+    public event Action OnFeverEnd;
+    public event Action OnGameEnd;
 
     private void Awake()
     {
@@ -50,34 +82,148 @@ public class GameManager : MonoBehaviour
 
     void Start()
     {
+        Time.timeScale = 1;
+        curPlayTime = playTime;
         StartCoroutine(GameStart());
     }
 
     void Update()
     {
-        curPlayTime += Time.deltaTime;
+        if (phase == GamePhase.GameStart || phase == GamePhase.EndGame) return;
+
+        curPlayTime -= Time.unscaledDeltaTime;
+        if (curPlayTime <= 0f)
+        {
+            curPlayTime = 0f;
+            EndGame();
+            return;
+        }
+
+        if (isFever)
+        {
+            curFeverTime -= Time.unscaledDeltaTime;
+            if (curFeverTime <= 0f) EndFever();
+        }
+
+        switch (phase)
+        {
+            case GamePhase.GetSnow:
+                if (!isFever && curFeverGauge >= maxFeverGauge) StartFever();
+                phase = GamePhase.MakeCombo;
+                return;
+
+            case GamePhase.MakeCombo:
+                dirs.Clear();
+                int commandCount = isFever ? 1 : Mathf.Min(maxDirCount, combo / 10 + 4);
+                for (int i = 0; i < commandCount; i++)
+                    dirs.Enqueue(UnityEngine.Random.Range((int)ArrowDir.Up, (int)ArrowDir.Left + 1));
+
+                OnCommandCreated?.Invoke(dirs.ToArray());
+                phase = GamePhase.InputCombo;
+                return;
+
+            case GamePhase.InputCombo:
+                int playerInput = PlayerKey();
+                if (playerInput != 0)
+                {
+                    if (playerInput == dirs.Peek())
+                    {
+                        dirs.Dequeue();
+                        OnCommandHit?.Invoke(dirs.Count);
+                    }
+                    else
+                    {
+                        combo = 0;
+                        OnComboChanged?.Invoke(combo);
+                        OnWrongInput?.Invoke();
+                        phase = GamePhase.MakeCombo;
+                        return;
+                    }
+                }
+
+                if (dirs.Count == 0)
+                {
+                    duckCount++;
+                    combo++;
+                    OnComboChanged?.Invoke(combo);
+                    if (!isFever)
+                    {
+                        curFeverGauge = Mathf.Min(curFeverGauge + 1, maxFeverGauge);
+                        OnFeverGaugeChanged?.Invoke(curFeverGauge, maxFeverGauge);
+                    }
+                    phase = GamePhase.MakeDuck;
+                    duckMakerAnim.SetTrigger("Make");
+                }
+                return;
+
+            case GamePhase.MakeDuck:
+                return;   // 애니메이션 이벤트의 MakeDuck()이 다음 페이즈로 넘김
+        }
+    }
+
+    void StartFever()
+    {
+        isFever = true;
+        curFeverTime = maxFeverTime;
+        Time.timeScale = feverTimeScale;
+        OnFeverStart?.Invoke();
+    }
+
+    void EndFever()
+    {
+        isFever = false;
+        curFeverGauge = 0;
+        Time.timeScale = 1f;
+        OnFeverGaugeChanged?.Invoke(curFeverGauge, maxFeverGauge);
+        OnFeverEnd?.Invoke();
+    }
+
+    void EndGame()
+    {
+        phase = GamePhase.EndGame;
+        isFever = false;
+        Time.timeScale = 1f;
+        OnGameEnd?.Invoke();
+    }
+
+    // 오리 제작 애니메이션 이벤트에서 호출
+    public void MakeDuck()
+    {
+        GameObject duck = Instantiate(SnowDuck, duckSpawnPoint.position, Quaternion.identity);
+        StartCoroutine(MoveDuck(duck));
+        OnDuckMade?.Invoke(duckCount);
+        if (phase != GamePhase.EndGame) phase = GamePhase.GetSnow;
+    }
+
+    IEnumerator MoveDuck(GameObject duck)
+    {
+        Vector3 target = duckMovePoint.position + Vector3.up * (duckCount * 0.15f);
+        while (Vector3.Distance(duck.transform.position, target) > 0.01f)
+        {
+            duck.transform.position = Vector3.MoveTowards(
+                duck.transform.position, target, duckMoveSpeed * Time.deltaTime);
+            yield return null;
+        }
+        duck.transform.position = target;
+    }
+
+    int PlayerKey()
+    {
+        KeyCode[] key = { KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.UpArrow, KeyCode.DownArrow };
+        foreach (KeyCode keyCode in key)
+        {
+            if (Input.GetKeyDown(keyCode)) return (int)keyCode;
+        }
+        return 0;
     }
 
     IEnumerator GameStart()
     {
-        for(int i = waitingTime; i >= 1; i--)
+        for (int i = waitingTime; i >= 1; i--)
         {
-            //숫자 UI
+            OnGameStarted.Invoke(i);
             yield return new WaitForSeconds(1f);
         }
-        while(curPlayTime > playTime)
-        {
-            while(Vector3.Distance(DuckMaker.transform.position, SnowPullPos.transform.position) < 0.01f)
-            {
-                time += Time.deltaTime;
-                DuckMaker.transform.position = Vector3.Lerp(DuckMaker.transform.position, SnowPullPos.position, time / moveTime);
-                DuckMaker.transform.rotation = Quaternion.Slerp(DuckMaker.transform.rotation, SnowPullPos.rotation, time / moveTime);
-
-                yield return null;
-            }
-            duckMakerAnim.SetTrigger("Close");
-            yield return null;
-        }
-        yield return null;
+        phase = GamePhase.GetSnow;
     }
 }

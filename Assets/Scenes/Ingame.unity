@@ -2684,7 +2684,7 @@ MonoBehaviour:
   isFever: 0
   curFeverTime: 0
   curFeverGauge: 0
-  maxFeverGauge: 20
+  maxFeverGauge: 10
   maxFeverTime: 8
   feverTimeScale: 1.5
   wrongGaugePenalty: 3

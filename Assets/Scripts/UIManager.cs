@@ -53,7 +53,7 @@ public class GameUI : MonoBehaviour
         gm.OnGameStarted.AddListener(ShowCountdown);
 
         if (comboText) comboText.text = "";
-        if (duckText) duckText.text = "0";
+        if (duckText) duckText.text = "Total : 0";
         if (arrowContainer) arrowContainer.gameObject.SetActive(true);
     }
 

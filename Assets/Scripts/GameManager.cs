@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using static UnityEngine.GraphicsBuffer;
 
 public enum ArrowDir
 {
@@ -39,6 +41,11 @@ public class GameManager : MonoBehaviour
     public int combo;
     public int maxDirCount = 7;
     public int duckCount;
+    public int maxCombo;
+    public int bestDucks;
+    public bool isNewBest;
+    public List<Vector3> duckTargets = new List<Vector3>();
+
     public Queue<int> dirs = new Queue<int>();
 
     public Animator duckMakerAnim;
@@ -55,7 +62,7 @@ public class GameManager : MonoBehaviour
     public int maxFeverGauge = 20;
     public float maxFeverTime = 8f;
     public float feverTimeScale = 1.5f;
-
+    public int wrongGaugePenalty = 5;
 
     public UnityEvent<int> OnGameStarted;   //게임 시작 카운트다운
     public event Action<int[]> OnCommandCreated;
@@ -89,6 +96,16 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
+        if(Input.GetKeyDown(KeyCode.R))
+        {
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        if(Input.GetKeyUp(KeyCode.F5))
+        {
+            SceneManager.LoadScene(0);
+        }
+
         if (phase == GamePhase.GameStart || phase == GamePhase.EndGame) return;
 
         curPlayTime -= Time.unscaledDeltaTime;
@@ -134,6 +151,11 @@ public class GameManager : MonoBehaviour
                     else
                     {
                         combo = 0;
+                        if (!isFever)
+                        {
+                            curFeverGauge = Mathf.Max(curFeverGauge - wrongGaugePenalty, 0);
+                            OnFeverGaugeChanged?.Invoke(curFeverGauge, maxFeverGauge);
+                        }
                         OnComboChanged?.Invoke(combo);
                         OnWrongInput?.Invoke();
                         phase = GamePhase.MakeCombo;
@@ -145,6 +167,7 @@ public class GameManager : MonoBehaviour
                 {
                     duckCount++;
                     combo++;
+                    if (combo > maxCombo) maxCombo = combo;
                     OnComboChanged?.Invoke(combo);
                     if (!isFever)
                     {
@@ -183,6 +206,17 @@ public class GameManager : MonoBehaviour
         phase = GamePhase.EndGame;
         isFever = false;
         Time.timeScale = 1f;
+
+        // 최고 콤보 저장
+        bestDucks = PlayerPrefs.GetInt("BestDucks", 0);
+        isNewBest = duckCount > bestDucks;
+        if (isNewBest)
+        {
+            bestDucks = duckCount;
+            PlayerPrefs.SetInt("BestDucks", bestDucks);
+            PlayerPrefs.Save();
+        }
+
         OnGameEnd?.Invoke();
     }
 
@@ -190,18 +224,25 @@ public class GameManager : MonoBehaviour
     public void MakeDuck()
     {
         GameObject duck = Instantiate(SnowDuck, duckSpawnPoint.position, Quaternion.identity);
-        StartCoroutine(MoveDuck(duck));
+        Vector3 target = duckMovePoint.position + Vector3.up * (duckCount * 0.15f);
+        duckTargets.Add(target);
+        StartCoroutine(MoveDuck(duck,target));
         OnDuckMade?.Invoke(duckCount);
         if (phase != GamePhase.EndGame) phase = GamePhase.GetSnow;
     }
 
-    IEnumerator MoveDuck(GameObject duck)
+    IEnumerator MoveDuck(GameObject duck, Vector3 target)
     {
-        Vector3 target = duckMovePoint.position + Vector3.up * (duckCount * 0.15f);
+        Quaternion startRot = duck.transform.rotation;
+        Quaternion targetRot = duckMovePoint.rotation;
+        float total = Vector3.Distance(duck.transform.position, target);
         while (Vector3.Distance(duck.transform.position, target) > 0.01f)
         {
             duck.transform.position = Vector3.MoveTowards(
                 duck.transform.position, target, duckMoveSpeed * Time.deltaTime);
+            float remain = Vector3.Distance(duck.transform.position, target);
+            float progress = total > 0.0001f ? 1f - remain / total : 1f;
+            duck.transform.rotation = Quaternion.Slerp(startRot, targetRot, progress);
             yield return null;
         }
         duck.transform.position = target;
